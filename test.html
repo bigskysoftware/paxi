@@ -1,0 +1,275 @@
+<html lang="en">
+<head>
+    <title>paxi test suite</title>
+    <script>
+        let tests = [];
+        let currentTest = null;
+        let passed = 0;
+        let failed = 0;
+        let find = (selector) => currentTest.testElt.querySelector(selector);
+        function test(code){
+            let currentScript = document.currentScript;
+            let testElt = currentScript.closest('div');
+            tests.push(async ()=>{
+                currentTest.testElt = testElt;
+                try {
+                    await code();
+                    testElt.classList.add("passed");
+                    testElt.insertAdjacentHTML('beforeend', `<p>Passed</p>`)
+                    passed++;
+                    document.querySelector(".passed-info").querySelector("output").innerText = passed.toString();
+                } catch (e) {
+                    testElt.classList.add("failed");
+                    testElt.insertAdjacentHTML('beforeend', `<p>ERROR: ${e}</p>`)
+                    failed++;
+                    document.querySelector(".failed-info").querySelector("output").innerText = failed.toString();
+                } finally {
+                    currentTest = null;
+                }
+            })
+        }
+        function sleep(ms) {
+            return new Promise((resolve) => setTimeout(resolve, ms));
+        }
+        function assertEq(actual, expected, trim) {
+            if (expected !== (trim ? actual?.trim() : actual)) {
+                console.error("Expected", expected, "found", actual);
+                throw `Expected ${expected} found ${actual}`
+            }
+        }
+        document.addEventListener('DOMContentLoaded', async () => {
+            for (let i = 0; i < document.querySelectorAll(".test").length; i++){
+                const testBlock = document.querySelectorAll(".test")[i];
+                testBlock.querySelector("h3").insertAdjacentHTML("beforeend", ` - <a id='test${i}' href="test.html?test${i}">run</a>`)
+                let scriptElt = testBlock.querySelector("script");
+                scriptElt.insertAdjacentHTML("beforebegin", `<b>Code:</b><pre></pre>`)
+                scriptElt.previousElementSibling.innerText = scriptElt.innerText.replaceAll(/^ {8}/gm, '') + "\n";
+                if (location.search.indexOf("?test") === 0) {
+                  let index = parseInt(location.search.substring(5));
+                  if (index !== i) {
+                    testBlock.setAttribute("fx-ignore", 'true');
+                  } else {
+                    testBlock.scrollIntoView()
+                  }
+                }
+            }
+            setTimeout(async ()=>{
+              for (let i = 0; i < tests.length; i++){
+                if (location.search.indexOf("?test") === 0) {
+                  let index = parseInt(location.search.substring(5));
+                  if (index !== i) continue;
+                }
+                currentTest = tests[i];
+                await currentTest();
+              }
+            })
+        });
+    </script>
+    <script src="paxi.js"></script>
+    <style>
+        .test {
+            padding: 8px;
+            margin: 8px;
+        }
+        .passed {
+            border: 3px solid green;
+        }
+        .failed {
+            border: 3px solid red;
+        }
+        .passed-info {
+            color: green;
+        }
+        .failed-info {
+            color: red;
+        }
+        pre {
+            padding: 4px;
+            margin: 12px;
+            border: 1px solid rgb(128, 128, 128);
+            background-color: whitesmoke;
+        }
+        body.hide-passed .passed {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>&#x1FA79; paxi test suite</h1>
+    <div>
+        <div class="passed-info">Passed: <output></output></div>
+        <div class="failed-info">Failed: <output></output></div>
+        <a href="javascript:document.body.classList.toggle('hide-passed')">Toggle Passed</a><br/>
+        <a href="test.html">Run All</a>
+    </div>
+</header>
+
+<main>
+    <section id="morph">
+        <h2>DOM morphing</h2>
+
+        <div class="test">
+            <h3>Attribute sync: add, update, remove</h3>
+            <script>
+                test(async () => {
+                    let el = find('#subject');
+                    morph(el, `<div id="subject" class="b" data-y="2">hi</div>`);
+                    assertEq(el.getAttribute("class"), "b");
+                    assertEq(el.getAttribute("data-y"), "2");
+                    assertEq(el.hasAttribute("data-x"), false);
+                })
+            </script>
+            <div id="subject" class="a" data-x="1">hi</div>
+        </div>
+
+        <div class="test">
+            <h3>Updates text child when nodeValue differs</h3>
+            <script>
+                test(async () => {
+                    let el = find('p');
+                    morph(el, `<p>new</p>`);
+                    assertEq(el.textContent, "new");
+                })
+            </script>
+            <p>old</p>
+        </div>
+
+        <div class="test">
+            <h3>Appends missing children</h3>
+            <script>
+                test(async () => {
+                    let el = find('ul');
+                    morph(el, `<ul><li>a</li><li>b</li></ul>`);
+                    assertEq(el.children.length, 2);
+                    assertEq(el.children[1].textContent, "b");
+                })
+            </script>
+            <ul></ul>
+        </div>
+
+        <div class="test">
+            <h3>Removes trailing children</h3>
+            <script>
+                test(async () => {
+                    let el = find('ul');
+                    morph(el, `<ul><li>a</li></ul>`);
+                    assertEq(el.children.length, 1);
+                    assertEq(el.children[0].textContent, "a");
+                })
+            </script>
+            <ul><li>a</li><li>b</li><li>c</li></ul>
+        </div>
+
+        <div class="test">
+            <h3>Different tag replaces the node</h3>
+            <script>
+                test(async () => {
+                    let el = find('#r');
+                    let parent = el.parentNode;
+                    morph(el, `<section id="r">new</section>`);
+                    let now = parent.querySelector("#r");
+                    assertEq(now.nodeName, "SECTION");
+                    assertEq(now.textContent, "new");
+                })
+            </script>
+            <div id="r">old</div>
+        </div>
+
+        <div class="test">
+            <h3>id-keyed child keeps its identity across morph</h3>
+            <script>
+                test(async () => {
+                    let host = find('#host');
+                    let original = find('#keep');
+                    original.__marker = "original";
+                    morph(host, `<div id="host"><span id="keep">after</span></div>`);
+                    let after = find('#keep');
+                    assertEq(after, original);
+                    assertEq(after.__marker, "original");
+                    assertEq(after.textContent, "after");
+                })
+            </script>
+            <div id="host"><span id="keep">before</span></div>
+        </div>
+
+        <div class="test">
+            <h3>id-keyed children preserve identity across reorder</h3>
+            <script>
+                test(async () => {
+                    let ul = find('ul');
+                    let a = find('#a'), b = find('#b');
+                    a.__marker = "A-orig"; b.__marker = "B-orig";
+                    morph(ul, `<ul><li id="b">B</li><li id="a">A</li></ul>`);
+                    let kids = [...ul.children];
+                    assertEq(kids[0], b);
+                    assertEq(kids[1], a);
+                    assertEq(kids[0].__marker, "B-orig");
+                    assertEq(kids[1].__marker, "A-orig");
+                })
+            </script>
+            <ul><li id="a">A</li><li id="b">B</li></ul>
+        </div>
+
+        <div class="test">
+            <h3>Input value (property, not attribute) survives morph</h3>
+            <script>
+                test(async () => {
+                    let host = find('#host');
+                    let input = find('#field');
+                    input.value = "typed by user";
+                    morph(host, `<div id="host"><input id="field" type="text"></div>`);
+                    assertEq(find('#field').value, "typed by user");
+                })
+            </script>
+            <div id="host"><input id="field" type="text"></div>
+        </div>
+
+        <div class="test">
+            <h3>id-keyed descendant rescued across a parent tag change</h3>
+            <script>
+                test(async () => {
+                    let el = find('section');
+                    let saved = find('#save');
+                    saved.__marker = "rescued";
+                    let parent = el.parentNode;
+                    morph(el, `<article><span id="save">hi</span></article>`);
+                    let after = parent.querySelector("#save");
+                    assertEq(after, saved);
+                    assertEq(after.__marker, "rescued");
+                })
+            </script>
+            <section><span id="save">hi</span></section>
+        </div>
+    </section>
+
+    <section id="fx-integration">
+        <h2>fixi integration</h2>
+
+        <div class="test">
+            <h3>fx:config converts swap="morph" to a function</h3>
+            <script>
+                test(async () => {
+                    let cfg = {swap: "morph"};
+                    currentTest.testElt.dispatchEvent(new CustomEvent("fx:config", {bubbles: true, detail: {cfg}}));
+                    assertEq(typeof cfg.swap, "function");
+                })
+            </script>
+        </div>
+
+        <div class="test">
+            <h3>fx:config leaves non-morph swap values alone</h3>
+            <script>
+                test(async () => {
+                    let cfg = {swap: "innerHTML"};
+                    currentTest.testElt.dispatchEvent(new CustomEvent("fx:config", {bubbles: true, detail: {cfg}}));
+                    assertEq(cfg.swap, "innerHTML");
+                })
+            </script>
+        </div>
+    </section>
+</main>
+
+</body>
+</html>
