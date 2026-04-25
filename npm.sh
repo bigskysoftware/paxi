@@ -9,12 +9,12 @@ fi
 
 VERSION="$1"
 
-echo "Releasing paxi-js v${VERSION}..."
+echo "Releasing @bigskysoftware/paxi-js v${VERSION}..."
 
 # Generate package.json
 cat > package.json <<EOF
 {
-  "name": "paxi-js",
+  "name": "@bigskysoftware/paxi-js",
   "version": "${VERSION}",
   "description": "paxi.js - A Small DOM Morphing Companion for fixi.js",
   "main": "paxi.js",
@@ -51,4 +51,4 @@ npm publish --access public
 # Clean up
 rm package.json
 
-echo "Published paxi-js@${VERSION} to npm"
+echo "Published @bigskysoftware/paxi-js@${VERSION} to npm"
