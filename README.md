@@ -60,7 +60,7 @@ Drop `paxi.js` in a script tag after (or before) `fixi.js`:
 Or install via npm:
 
 ```
-npm install paxi-js
+npm install @bigskysoftware/paxi-js
 ```
 
 ## API
